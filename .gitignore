@@ -1,0 +1,19 @@
+# Cloned sources and build output: never committed.
+# kernel/out/certs holds the PRIVATE module-signing key.
+kernel/
+drivers/
+AnyKernel3/
+out/
+
+# Safety net: keys, images and flashable zips, wherever they end up.
+*.pem
+*.key
+*.p12
+*.x509
+*.img
+*.zip
+*.ko
+
+# Editor / OS noise
+*.swp
+.DS_Store

@@ -10,11 +10,12 @@ and Kali chroot are untouched.
 
 ## Two verification gates (don't skip — they save hours)
 
-Because every build shares the same `uname -r`, you **cannot** tell builds apart by filename
-or `uname`. Two checks keep you honest:
+Builds from the same kernel commit share the same `uname -r`, so you **cannot** tell them apart
+by that. Two checks keep you honest:
 
 1. **SHA256 end-to-end** — the file you flash is the file you built.
-2. **`/proc/config.gz`** — the kernel actually *running* is the one you meant.
+2. **`uname -v` and `/proc/config.gz`** — the kernel actually *running* is the one you meant.
+   `uname -v` includes the build time, so it differs for every build.
 
 Skipping these is how you end up flashing a stale image and chasing ghosts.
 
@@ -22,7 +23,7 @@ Skipping these is how you end up flashing a stale image and chasing ghosts.
 
 ```powershell
 # From the out/ folder on the build host (scp/WinSCP/Samba — your choice)
-Get-FileHash .\*.zip,.\Image -Algorithm SHA256     # must match out/SHA256SUMS
+Get-FileHash .\*.zip,.\Image,.\BUILD-INFO.txt -Algorithm SHA256     # must match out/SHA256SUMS
 ```
 
 ## 2. Back up your current boot partition (your undo button)
@@ -32,6 +33,9 @@ adb shell "su -c 'dd if=/dev/block/bootdevice/by-name/boot of=/sdcard/Download/b
 adb pull /sdcard/Download/boot-backup.img
 # restore anytime with:  fastboot flash boot boot-backup.img
 ```
+
+Check the pulled file isn't empty and keep a copy on your PC. If the phone won't boot, the copy
+on the phone can't help you.
 
 ## 3. Install the modules zip in Magisk — don't reboot yet
 
@@ -53,6 +57,9 @@ adb -d sideload NetHunter-raphael-<kernelrelease>-<date>.zip
 # "Signature verification failed" → Yes → Reboot system now
 ```
 
+That warning is expected, because your zip isn't signed by LineageOS. It also means recovery can't
+check the file for you, so only choose **Yes** if the SHA256 matched in step 1.
+
 **Option B — fastboot (repack with magiskboot).** Push `Image`, then on the phone (root shell):
 
 ```bash
@@ -73,9 +80,12 @@ fastboot flash boot boot-nh-test.img   # permanent
 ## 5. Verify the running kernel
 
 ```powershell
-adb shell su -c "zcat /proc/config.gz | grep -E 'CFI_CLANG|SHADOW_CALL_STACK|VMAP_STACK'"
-# all three must read: # CONFIG_... is not set
-adb shell su -c "lsmod | grep rmnet; dmesg | grep -i rejected"
+adb shell uname -v
+# must match the "uname -v" line in BUILD-INFO.txt
+adb shell "su -c 'zcat /proc/config.gz'" | Select-String "CFI_CLANG|SHADOW_CALL_STACK|VMAP_STACK"
+# must show "is not set" for CONFIG_CFI_CLANG, CONFIG_SHADOW_CALL_STACK and CONFIG_VMAP_STACK
+# (the ARCH_SUPPORTS_ / HAVE_ARCH_ lines say "=y": that's normal)
+adb shell "su -c 'lsmod | grep rmnet; dmesg | grep -i rejected'"
 # rmnet present (or lazy-loaded) and NO "key was rejected" = modules match the kernel
 ```
 
@@ -115,8 +125,10 @@ adb connect <phone-wlan0-ip>:5555
 adb usb                                   # close it so adb isn't open on your LAN
 ```
 
+Only do this on a network you trust. While it's on, the phone accepts adb connections over WiFi.
+
 ## After a LineageOS update
 
 An OS update replaces `boot.img` with the stock kernel; the modules zip self-disables on a
 non-matching kernel, so the phone stays safe. To get NetHunter back: rebuild against the
-updated `lineage-24.0`, then reinstall the modules zip and reflash the kernel zip.
+updated `lineage-24.0` (see [BUILD.md](BUILD.md#building-from-newer-sources)), then reinstall the modules zip and reflash the kernel zip.

@@ -21,17 +21,16 @@ clang 18.1.3** against LineageOS branch `lineage-24.0` (kernel 4.14.357).
 ## Steps
 
 ```bash
-chmod +x build-nh-kernel.sh
-
 # One-time: compilers + tools (clang, lld, llvm, bc, bison, flex, libssl-dev, kmod, zip)
 ./build-nh-kernel.sh deps
 
-# Clone the kernel (lineage-24.0), both aircrack-ng drivers, and AnyKernel3
+# Download the kernel (lineage-24.0), both aircrack-ng drivers, and AnyKernel3,
+# each at the exact commit pinned at the top of the script
 ./build-nh-kernel.sh fetch
 
 # Merge config: stock LineageOS raphael chain + nethunter.config (last, so it wins)
 ./build-nh-kernel.sh config
-# Sanity-check the three disables took:
+# The script stops if any option, on or off, did not apply. To see the three disables:
 grep -E 'CFI_CLANG|SHADOW_CALL_STACK|VMAP_STACK' kernel/out/.config
 #   all three must read "# CONFIG_... is not set"; CONFIG_LTO_CLANG stays =y
 
@@ -48,12 +47,23 @@ grep -E 'CFI_CLANG|SHADOW_CALL_STACK|VMAP_STACK' kernel/out/.config
 
 Or everything in one go: `./build-nh-kernel.sh all`.
 
+### Building from newer sources
+
+The pinned commits run as kernel or root on your phone, so review upstream changes before moving
+to them. Then edit the `*_REF` values at the top of the script, or override one for a single run:
+
+```bash
+KERNEL_REF=lineage-24.0 ./build-nh-kernel.sh fetch     # newest commit on that branch
+```
+
+The script warns when a source isn't pinned, and `out/BUILD-INFO.txt` records what you built.
+
 ## What the config does
 
 `nethunter.config` is merged after the stock LineageOS config chain, so it overrides. It:
 
-- **Disables** `CFI_CLANG`, `SHADOW_CALL_STACK`, `VMAP_STACK` — the three that panic the
-  Realtek drivers (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-injection-panic)). LTO stays on.
+- **Disables** `CFI_CLANG`, `SHADOW_CALL_STACK`, `VMAP_STACK` — off in the only build where
+  the Realtek drivers inject (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-injection-panic)). LTO stays on.
 - **Enables** `mac80211` + `CFG80211_WEXT` (USB WiFi stack), `RTL8187` (AWUS036H),
   USB Bluetooth (`BT_HCIBTUSB` + firmware), extra USB gadget functions, and CDC-ACM host.
 
@@ -83,6 +93,7 @@ In `out/`:
 - `NetHunter-raphael-<kernelrelease>-<date>.zip` — AnyKernel3 kernel installer (flash in recovery)
 - `NetHunter-raphael-modules-<kernelrelease>-<date>.zip` — Magisk module (install in Magisk)
 - `Image` — the raw kernel (for a fastboot test-boot, optional)
-- `SHA256SUMS` — hashes of all three; verify end-to-end when you copy them around
+- `BUILD-INFO.txt` — the exact source commits, and what `uname -r` / `uname -v` will show
+- `SHA256SUMS` — hashes of all of these; verify end-to-end when you copy them around
 
 Next: [INSTALL.md](INSTALL.md).

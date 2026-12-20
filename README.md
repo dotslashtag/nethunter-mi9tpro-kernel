@@ -1,141 +1,163 @@
-# NetHunter kernel for the Xiaomi Mi 9T Pro / Redmi K20 Pro (`raphael`)
+# Kali NetHunter kernel for the Xiaomi Mi 9T Pro / Redmi K20 Pro (`raphael`)
 
-A build kit for a **Kali NetHunter kernel** for the Xiaomi Mi 9T Pro / Redmi K20 Pro
-(codename `raphael` / `raphaelin`, Snapdragon 855), based on the LineageOS kernel.
-There is **no official NetHunter kernel** for this device — this fills that gap, with
-the full story of the one non-obvious thing that makes WiFi injection work.
+Build your own Kali NetHunter kernel for this phone, with working WiFi **monitor mode and
+packet injection** on external USB adapters. I couldn't find an official NetHunter kernel
+for `raphael`, so this repo has the build script, the kernel config and the full docs.
 
-Built and tested against **LineageOS 24 (Android 17), kernel 4.14.357**. Status: **working** —
-monitor mode, scanning, capture, **and packet injection** on external USB WiFi adapters,
-plus USB HID, USB gadget, and USB Bluetooth.
+**Read the story first:** [Building a Kali NetHunter kernel for the Mi 9T Pro, and the kernel panic that nearly won](https://dotslashtag.online/notes/nethunter-mi9tpro.html)
 
-> This is **source-only**: you build and **sign** the kernel yourself (see [Why source-only](#why-source-only)).
-> No prebuilt images are shipped.
+<img src="docs/images/injection-working.jpg" width="480" alt="Mi 9T Pro running aireplay-ng in the NetHunter terminal. The output says: Injection is working!">
 
----
-
-## The one thing that matters: three kernel options must be OFF
-
-The out-of-tree Realtek USB WiFi drivers panic the phone (hard reboot) on this ARM64
-kernel unless **three hardening features are disabled**. They're disabled in
-[`nethunter.config`](nethunter.config), each with a comment explaining why:
-
-| Option | Why it must be off |
+| | |
 |---|---|
-| `CONFIG_CFI_CLANG` | Control Flow Integrity rejects the drivers' cfg80211 indirect calls → panic on any driver op. |
-| `CONFIG_SHADOW_CALL_STACK` | x18 shadow return stack; the drivers don't honour it. |
-| `CONFIG_VMAP_STACK` | **The key one.** The drivers DMA from the kernel stack; with a vmapped stack that corrupts memory → reboot on monitor-set / injection. Fine on x86, fatal on ARM64. |
+| **Phone** | Xiaomi Mi 9T Pro / Redmi K20 Pro (`raphael` / `raphaelin`, Snapdragon 855) |
+| **Android** | LineageOS 24 (Android 17) |
+| **Kernel** | 4.14.357, from the LineageOS source |
+| **Status** | Working on my phone: monitor mode, scanning, capture and injection |
+| **Who it's for** | People comfortable with `adb`, flashing, and the Linux command line |
 
-`LTO_CLANG` stays **on**. This was found by elimination (the drivers inject fine on an
-x86 Kali VM — same driver code — so the cause was arch/kernel-side, not the drivers).
-Full story: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#the-injection-panic).
+> [!WARNING]
+> - **Flashing a kernel can cause a bootloop or data loss.** Back up your data and your boot
+>   partition first ([how](docs/INSTALL.md#2-back-up-your-current-boot-partition-your-undo-button)).
+>   You do this at your own risk.
+> - **This kernel is less secure than the stock one.** It turns off three protections
+>   ([why](#the-one-thing-that-matters-three-kernel-options-are-off)). Use a dedicated lab
+>   phone, not one with personal data.
+> - **Only test networks you own or have written permission to test.** Capturing or injecting
+>   traffic on other people's networks is illegal in many places.
 
-> **Security trade-off:** these are kernel exploit-mitigation / robustness features.
-> Disabling them is the accepted cost of running out-of-tree Realtek drivers on ARM.
-> Treat a NetHunter phone as a dedicated, untrusted lab device — not your daily driver
-> with personal data. (It already runs an unlocked bootloader with no verified boot.)
+## How it fits together
 
----
+```mermaid
+flowchart LR
+    A["LineageOS kernel<br/>+ nethunter.config"] --> C["build-nh-kernel.sh<br/>on Ubuntu 24.04"]
+    B["Realtek WiFi drivers<br/>from aircrack-ng"] --> C
+    C --> D["Kernel zip"]
+    C --> E["Modules zip<br/>(signed drivers)"]
+    D -->|"Lineage Recovery"| F["Mi 9T Pro"]
+    E -->|"Magisk app"| F
+```
 
-## What you get
+Both zips must come from the **same build**: the kernel only loads drivers signed with that
+build's key.
 
-- **In-kernel:** `mac80211`, RTL8187 (Alfa AWUS036H), USB HID gadget (DuckHunter),
-  extra USB gadget functions (ECM/EEM/NCM/ACM/serial), USB Bluetooth (`btusb`), CDC-ACM host.
-- **Signed modules** (built + signed with your key, shipped as a Magisk module):
-  - `88XXau.ko` — RTL8812AU/8821AU/8814AU (e.g. TP-Link Archer T2U Plus, 2.4+5 GHz)
-  - `8188eu.ko` — RTL8188EUS (e.g. TP-Link TL-WN722N v2/v3)
-- Two flashable outputs from one build: a **kernel zip** (AnyKernel3) and a
-  **modules zip** (Magisk module that overlays `/vendor/lib/modules` and self-disables
-  on any other kernel).
+## WiFi adapters
 
-Confirmed working adapters: **Alfa AWUS036H** (RTL8187, in-kernel), **TP-Link TL-WN722N v2**
-(8188eu), **TP-Link Archer T2U Plus** (88XXau, the only 5 GHz one).
+| Adapter | Chipset | Driver | Bands | Monitor mode | Injection |
+|---|---|---|---|---|---|
+| Alfa AWUS036H | RTL8187L | Built into the kernel | 2.4 GHz | ✅ Tested | ✅ Tested |
+| TP-Link TL-WN722N **v2** | RTL8188EUS | `8188eu.ko` | 2.4 GHz | ✅ Tested | ✅ Tested |
+| TP-Link Archer T2U Plus | RTL8821AU | `88XXau.ko` | 2.4 + 5 GHz | ✅ Tested | ✅ Tested |
+| TP-Link TL-WN722N v3 | RTL8188EUS | `8188eu.ko` | 2.4 GHz | Not tested | Not tested |
+| Other RTL8812AU / RTL8814AU adapters | | `88XXau.ko` | 2.4 + 5 GHz | Not tested | Not tested |
 
----
+Tried another one? Please [send an adapter report](../../issues/new?template=adapter-report.yml).
 
-## Prerequisites
-
-- An **unlocked bootloader** and **LineageOS 24 + Magisk** already running on the phone
-  (this kit replaces only the kernel). See [docs/INSTALL.md](docs/INSTALL.md) for the full
-  phone setup.
-- A **Linux build host** — tested on **Ubuntu 24.04**, which ships the clang 18 / lld 18
-  this was built with. ~20 GB free disk, 8 GB+ RAM.
-
----
+The kernel also adds USB Bluetooth dongle support, USB serial devices, and extra USB gadget
+modes. USB keyboard emulation (HID) is already in the LineageOS kernel.
 
 ## Quick start
+
+You need:
+
+- A phone with an **unlocked bootloader**, already running **LineageOS 24, Magisk and Kali
+  NetHunter**. This repo only replaces the kernel.
+- An **Ubuntu 24.04** machine or VM with 20 GB+ free disk and 8 GB+ RAM.
 
 ```bash
 git clone https://github.com/dotslashtag/nethunter-mi9tpro-kernel
 cd nethunter-mi9tpro-kernel
-chmod +x build-nh-kernel.sh
 
-./build-nh-kernel.sh deps      # one-time: clang, lld, llvm, build tools
-./build-nh-kernel.sh all       # fetch sources → config → kernel → drivers → package
+./build-nh-kernel.sh deps      # once: installs the compiler and build tools
+./build-nh-kernel.sh all       # download, configure, compile, sign, package
 ```
 
-Output lands in `out/`:
+You'll find these in `out/`:
 
-- `NetHunter-raphael-<kernelrelease>-<date>.zip` — kernel (flash in recovery)
-- `NetHunter-raphael-modules-<kernelrelease>-<date>.zip` — modules (install in Magisk)
-- `SHA256SUMS` — verify every file end-to-end (see the install doc; this matters)
+| File | What it's for |
+|---|---|
+| `NetHunter-raphael-<release>-<date>.zip` | The kernel. Flash it in Lineage Recovery. |
+| `NetHunter-raphael-modules-<release>-<date>.zip` | The signed drivers. Install it in the Magisk app. |
+| `Image` | The raw kernel, for an optional test boot. |
+| `BUILD-INFO.txt` | The exact source commits and kernel version of this build. |
+| `SHA256SUMS` | Checksums, to prove you flash the files you built. |
 
-Then flash: install the **modules zip** in Magisk, sideload the **kernel zip** in Lineage
-Recovery, reboot, and verify you're on the new kernel:
+**Next: follow [docs/INSTALL.md](docs/INSTALL.md).** It covers the backup, the install order
+and how to check the result.
 
-```bash
-adb shell su -c "zcat /proc/config.gz | grep -E 'CFI_CLANG|VMAP_STACK'"
-# both must read: # CONFIG_... is not set
-```
+## Docs
 
-Full steps, with the verification gates that save you hours: [docs/INSTALL.md](docs/INSTALL.md).
+| Guide | Read it when |
+|---|---|
+| [BUILD.md](docs/BUILD.md) | You want each build step explained, or want to change the config |
+| [INSTALL.md](docs/INSTALL.md) | Your build is done and you're ready to flash |
+| [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Something failed, or you want the crash diagnosis |
+| [REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md) | You want to control the phone from a laptop |
 
----
+## The one thing that matters: three kernel options are OFF
+
+With the stock settings, the Realtek USB WiFi drivers hard-reboot the phone as soon as they
+transmit. The working build turns off three protections in [`nethunter.config`](nethunter.config):
+
+| Option | What it normally protects against | What I saw |
+|---|---|---|
+| `CONFIG_CFI_CLANG` | Attackers redirecting the kernel's function calls | Driver calls rebooted the phone |
+| `CONFIG_SHADOW_CALL_STACK` | Attackers overwriting return addresses | Turned off second. **Not tested on its own**, so it may not be needed |
+| `CONFIG_VMAP_STACK` | Kernel stack overflows going unnoticed | The last change, and the one that made injection work |
+
+The fix is tested, but the exact cause isn't proven: the phone leaves no crash log. See
+[what is known and what isn't](docs/TROUBLESHOOTING.md#the-injection-panic).
+
+## Why there are no prebuilt downloads
+
+Each clean build creates its own private key and signs the drivers with it. The kernel refuses
+drivers signed with any other key. By building it yourself, you hold your own key and don't
+have to trust mine. `.gitignore` keeps that key out of git. **Never share
+`kernel/out/certs/signing_key.pem`.**
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| **NetHunter** | Kali Linux's mobile security testing platform for Android |
+| **Monitor mode** | Lets a WiFi adapter capture all nearby WiFi traffic, not just its own |
+| **Packet injection** | Sending custom WiFi frames, used to test a network's security |
+| **Chroot** | The Kali Linux system running inside a folder on Android |
+| **Magisk** | Gives root access and loads add-ons without changing the system partition |
+| **AnyKernel3** | The installer that swaps the kernel and leaves the rest of the boot image alone |
+| **Kernel module (`.ko`)** | A driver loaded into the kernel while it runs |
+| **CFI** | Control Flow Integrity: checks that kernel function calls go where they should |
+| **SCS** | Shadow Call Stack: keeps a protected copy of return addresses |
+| **VMAP_STACK** | Puts guard pages around kernel stacks, so overflows are caught at once |
 
 ## Repo layout
 
 ```
-build-nh-kernel.sh      # the build pipeline (deps/fetch/config/kernel/drivers/package/all)
-nethunter.config        # kernel config fragment — the three disables + NetHunter options
-anykernel.sh            # AnyKernel3 device config for raphael (kernel zip)
-module-files/           # Magisk module scripts (overlay + self-disable on other kernels)
-docs/
-  BUILD.md              # detailed build guide
-  INSTALL.md            # flashing + the SHA256 / config.gz verification discipline
-  REMOTE-ACCESS.md      # SSH, adb-over-WiFi, KeX desktop, and a tmux cheat sheet
-  TROUBLESHOOTING.md    # the injection-panic diagnosis + common issues
-.gitignore              # keeps cloned sources, build output, and your signing key out of git
+build-nh-kernel.sh      build script (deps, fetch, config, kernel, drivers, package, all)
+nethunter.config        kernel options added on top of the LineageOS config
+anykernel.sh            kernel zip settings for raphael
+module-files/           scripts that go into the Magisk modules zip
+docs/                   build, install, troubleshooting and remote access guides
 ```
 
-Sources are cloned at build time (not vendored): the LineageOS `raphael` kernel and the
-aircrack-ng Realtek drivers. Pinned repos/branches are in `build-nh-kernel.sh`.
+The kernel, drivers and AnyKernel3 are downloaded at build time, each at an exact commit set
+at the top of `build-nh-kernel.sh`.
 
----
+## Contributing and security
 
-## Why source-only
-
-Each clean build generates its **own module-signing key** (`kernel/out/certs/signing_key.pem`).
-The kernel only loads modules signed with that key. Shipping prebuilt images would mean
-distributing a kernel keyed to one private key — so everyone builds and signs their own.
-`.gitignore` keeps the key, cloned sources, and build output out of git. **Never commit
-`kernel/out/certs/`.**
-
----
+Adapter reports, fixes and questions are welcome in the issues. Remove MAC addresses, network
+names and IP addresses from logs and screenshots first. For security problems, see
+[SECURITY.md](SECURITY.md).
 
 ## Credits
 
-- [LineageOS](https://github.com/LineageOS) — `android_kernel_xiaomi_sm8150` (kernel source)
-- [aircrack-ng](https://github.com/aircrack-ng) — `rtl8812au` and `rtl8188eus` drivers
-- [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3) — kernel zip installer
+- [LineageOS](https://github.com/LineageOS): `android_kernel_xiaomi_sm8150` kernel source
+- [aircrack-ng](https://github.com/aircrack-ng): `rtl8812au` and `rtl8188eus` drivers
+- [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3): kernel zip installer
 - [Kali NetHunter](https://www.kali.org/docs/nethunter/) project
-- [topjohnwu/Magisk](https://github.com/topjohnwu/Magisk) — root + module system
+- [topjohnwu/Magisk](https://github.com/topjohnwu/Magisk): root and module system
 
 ## License
 
-[GPL-2.0](LICENSE), matching the Linux kernel. The build scripts and configs in this repo
-are GPL-2.0; cloned upstream sources carry their own licenses.
-
----
-
-*Maintained by [dotslashtag](https://github.com/dotslashtag). Issues and PRs welcome —
-especially test reports for other `raphael` adapters or LineageOS versions.*
+[GPL-2.0](LICENSE), matching the Linux kernel. Downloaded upstream sources carry their own
+licenses.

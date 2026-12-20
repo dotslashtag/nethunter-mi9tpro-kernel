@@ -1,0 +1,61 @@
+name: Adapter report
+description: Tell others whether a USB WiFi adapter works with this kernel
+title: "Adapter: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Remove MAC addresses, network names and IP addresses** from logs and screenshots first.
+  - type: input
+    id: adapter
+    attributes:
+      label: Adapter and hardware version
+      placeholder: TP-Link TL-WN722N v3
+    validations:
+      required: true
+  - type: input
+    id: usb-id
+    attributes:
+      label: USB ID
+      description: From `lsusb`, or idVendor and idProduct under `/sys/class/net/wlanX/device/../`
+      placeholder: 2357:010c
+    validations:
+      required: true
+  - type: dropdown
+    id: driver
+    attributes:
+      label: Driver
+      options:
+        - 88XXau.ko
+        - 8188eu.ko
+        - Built in (RTL8187)
+        - Built in (rtl8xxxu)
+        - Other or not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: monitor
+    attributes:
+      label: Monitor mode
+      options: ["Works", "Fails", "Phone reboots", "Not tested"]
+    validations:
+      required: true
+  - type: dropdown
+    id: injection
+    attributes:
+      label: Injection (aireplay-ng -9)
+      options: ["Works", "Fails", "Phone reboots", "Not tested"]
+    validations:
+      required: true
+  - type: textarea
+    id: build
+    attributes:
+      label: Build details
+      description: LineageOS version, plus the contents of `out/BUILD-INFO.txt`
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: OTG cable or hub used, errors, anything unusual

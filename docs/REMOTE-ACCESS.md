@@ -8,25 +8,43 @@ GUI app.
 
 ## SSH into Kali (best for CLI)
 
-In the Kali chroot (NetHunter Terminal, once):
+Use an SSH key, not a password: this logs in as root on a phone full of security tools.
 
-```bash
-passwd                 # set a root password for SSH
-service ssh start      # start sshd in the chroot (or toggle sshd in NetHunter app → Kali Services)
-ip -4 addr show wlan0  # note the phone's IP on your lab VLAN
+**1. On the laptop,** create a key if you don't have one, and show the public half:
+
+```powershell
+ssh-keygen -t ed25519
+Get-Content ~/.ssh/id_ed25519.pub
 ```
 
-From the laptop:
+**2. In the Kali chroot** (NetHunter Terminal), add that public key and turn passwords off:
 
 ```bash
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
+echo 'PASTE-YOUR-PUBLIC-KEY-HERE' >> ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+
+cat > /etc/ssh/sshd_config.d/00-keys-only.conf <<'EOF'
+PermitRootLogin prohibit-password
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+EOF
+
+sshd -t && service ssh restart   # or toggle sshd in NetHunter app → Kali Services
+sshd -T | grep -iE 'permitrootlogin|passwordauthentication'   # check both took effect
+ip -4 addr show wlan0            # note the phone's IP
+```
+
+**3. From the laptop:**
+
+```powershell
 ssh root@<phone-ip>
 ```
 
-If root login is refused, in `/etc/ssh/sshd_config` set `PermitRootLogin yes` and
-`PasswordAuthentication yes`, then `service ssh restart`. Better: use SSH keys.
+> Keep the phone on an isolated test network, never public WiFi. If your laptop is on a different
+> network segment, allow TCP 22 only from your laptop to the phone.
 
-> Keep the phone on the **lab VLAN**. If your laptop is on another VLAN, allow TCP 22 from
-> your laptop to the phone in the firewall.
+Stop it when you're done: `service ssh stop`.
 
 ---
 
@@ -41,7 +59,7 @@ adb tcpip 5555
 adb connect <phone-ip>:5555
 adb devices                 # shows <ip>:5555  device
 # now unplug USB, plug the adapter; this still works:
-adb shell su -c "insmod /vendor/lib/modules/88XXau.ko"
+adb shell "su -c 'insmod /vendor/lib/modules/88XXau.ko'"
 # when finished:
 adb usb                     # close it so adb isn't open on the LAN
 ```
@@ -62,14 +80,17 @@ kex &                  # start the desktop (display :1 → port 5901)
 kex stop               # stop it when done
 ```
 
-Connect from the laptop with a VNC viewer (TigerVNC / RealVNC) to `<phone-ip>:5901`.
+Connect from the laptop with a VNC viewer (TigerVNC / RealVNC).
 
-**Encrypt it — tunnel VNC through SSH** (KeX/VNC is plaintext by default):
+**Tunnel it through SSH.** VNC isn't encrypted, so don't connect to it directly over WiFi:
 
 ```powershell
 ssh -L 5901:localhost:5901 root@<phone-ip>
 # then point the VNC viewer at  localhost:5901
 ```
+
+Check what KeX listens on with `ss -ltn | grep 5901`. If it shows `0.0.0.0` or `*`, anyone on the
+network can reach the login, so use a strong KeX password and stop KeX when you're done.
 
 ---
 
@@ -118,8 +139,8 @@ with `tmux attach` — the capture never stopped.
 | `Ctrl+b` then `z` | Zoom the current pane full-screen (toggle) |
 | `Ctrl+b` then `x` | Close the current pane |
 
-Great for WiFi work: one pane running `airodump-ng` (capture), another firing
-`aireplay-ng` (deauth), side by side.
+Great for WiFi work: one pane running `airodump-ng` (capture), another running
+`aireplay-ng` against your own test network, side by side.
 
 ### Scrolling / copy mode
 

@@ -1,0 +1,4 @@
+# Shell scripts must keep LF endings: CRLF breaks them on Linux and on the phone.
+* text=auto eol=lf
+*.jpg binary
+*.png binary
