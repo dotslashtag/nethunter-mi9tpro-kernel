@@ -1,0 +1,10 @@
+# Cloned sources and build output — NOT committed.
+# kernel/out/certs holds the PRIVATE module-signing key; never commit it.
+kernel/
+drivers/
+AnyKernel3/
+out/
+
+# Editor / OS noise
+*.swp
+.DS_Store
