@@ -5,6 +5,15 @@ drivers/
 AnyKernel3/
 out/
 
+# Safety net: keys, images and flashable zips, wherever they end up.
+*.pem
+*.key
+*.p12
+*.x509
+*.img
+*.zip
+*.ko
+
 # Editor / OS noise
 *.swp
 .DS_Store

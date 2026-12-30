@@ -119,4 +119,5 @@ adb usb                                   # close it so adb isn't open on your L
 
 An OS update replaces `boot.img` with the stock kernel; the modules zip self-disables on a
 non-matching kernel, so the phone stays safe. To get NetHunter back: rebuild against the
-updated `lineage-24.0`, then reinstall the modules zip and reflash the kernel zip.
+updated `lineage-24.0` (see [BUILD.md](BUILD.md#building-from-newer-sources)), then reinstall the
+modules zip and reflash the kernel zip.
