@@ -39,13 +39,22 @@ set -euo pipefail
 
 # --- Settings you may want to change -----------------------------------------
 WORK="$(cd "$(dirname "$0")" && pwd)"   # folder this script lives in
-BRANCH="lineage-24.0"                   # must match the LineageOS version on the phone
 JOBS="$(nproc)"                         # parallel compile jobs = number of vCPUs
 AUTHOR="dotslashtag"                    # shown in the Magisk app
 KERNEL_REPO="https://github.com/LineageOS/android_kernel_xiaomi_sm8150"
 RTL8812AU_REPO="https://github.com/aircrack-ng/rtl8812au"
 RTL8188EUS_REPO="https://github.com/aircrack-ng/rtl8188eus"
 AK3_REPO="https://github.com/osm0sis/AnyKernel3"
+
+# Exact commits to build from. This code runs as kernel or root on the phone, so
+# the script never silently picks up whatever is newest upstream.
+# To move to newer code, review it, then change the pin here or override it once:
+#   KERNEL_REF=lineage-24.0 ./build-nh-kernel.sh fetch
+# KERNEL_REF must match the LineageOS version on the phone (branch lineage-24.0).
+KERNEL_REF="${KERNEL_REF:-2f6fa004a57d671c7975fbbc8858aeba4ab78486}"
+RTL8812AU_REF="${RTL8812AU_REF:-734485506a30d6237c2deaad666a19f8ca5379f2}"
+RTL8188EUS_REF="${RTL8188EUS_REF:-af3bf004458f76b7aec33e9ba552cd382ed1f5c3}"
+AK3_REF="${AK3_REF:-41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1}"
 
 KSRC="$WORK/kernel"           # kernel source tree
 KOUT="$KSRC/out"              # kernel build output (O=)
@@ -80,28 +89,30 @@ do_deps() {
     clang --version | head -1
 }
 
-# Clone a repo, or fast-forward it if it already exists.
-#   $1 = URL, $2 = folder, $3 = branch (optional)
-clone_or_pull() {
-    local url="$1" dir="$2" branch="${3:-}"
-    if [[ -d "$dir/.git" ]]; then
-        git -C "$dir" pull --ff-only
-    elif [[ -n "$branch" ]]; then
-        # --depth 1 = only the latest commit (~1 GB instead of several GB)
-        git clone --depth 1 -b "$branch" "$url" "$dir"
+# Download one commit (or branch/tag) of a repo and check it out.
+#   $1 = URL, $2 = folder, $3 = commit, branch or tag
+# --depth 1 = only that commit (~1 GB for the kernel instead of several GB)
+fetch_ref() {
+    local url="$1" dir="$2" ref="$3" got
+    [[ -d "$dir/.git" ]] || git init -q "$dir"
+    git -C "$dir" fetch --depth 1 "$url" "$ref"
+    git -C "$dir" checkout -q --detach FETCH_HEAD
+    got="$(git -C "$dir" rev-parse HEAD)"
+    # A full commit hash must match exactly. Branches and tags can move: warn.
+    if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+        [[ "$got" == "$ref" ]] || { echo "WRONG COMMIT in $dir: $got"; return 1; }
     else
-        git clone --depth 1 "$url" "$dir"
+        echo "WARNING: $(basename "$dir") is not pinned ($ref is now $got)"
     fi
+    echo "$(basename "$dir"): $got"
 }
 
 do_fetch() {
     step "Fetching sources"
-    clone_or_pull "$KERNEL_REPO"     "$KSRC" "$BRANCH"
-    clone_or_pull "$RTL8812AU_REPO"  "$WORK/drivers/rtl8812au"
-    clone_or_pull "$RTL8188EUS_REPO" "$WORK/drivers/rtl8188eus"
-    clone_or_pull "$AK3_REPO"        "$WORK/AnyKernel3"
-    # Record exactly what you built from (for your write-up and for rebuilds).
-    echo "kernel commit: $(git -C "$KSRC" rev-parse --short HEAD) ($BRANCH)"
+    fetch_ref "$KERNEL_REPO"     "$KSRC"                    "$KERNEL_REF"
+    fetch_ref "$RTL8812AU_REPO"  "$WORK/drivers/rtl8812au"  "$RTL8812AU_REF"
+    fetch_ref "$RTL8188EUS_REPO" "$WORK/drivers/rtl8188eus" "$RTL8188EUS_REF"
+    fetch_ref "$AK3_REPO"        "$WORK/AnyKernel3"         "$AK3_REF"
 }
 
 do_config() {
@@ -110,17 +121,24 @@ do_config() {
     cp "$WORK/nethunter.config" "$KSRC/arch/arm64/configs/vendor/xiaomi/nethunter.config"
     # make <defconfig> <fragment>... merges them in order into out/.config
     make -C "$KSRC" O="$KOUT" $DEFCONFIGS
-    # Fail loudly if Kconfig silently dropped one of our options
-    # (that happens when a dependency is missing).
+    # Fail loudly if Kconfig silently changed one of our options
+    # (that happens when a dependency is missing or another option selects it).
     local missing=0 line
-    while IFS= read -r line; do
-        [[ "$line" =~ ^CONFIG_ ]] || continue        # skip comments/blank lines
-        if ! grep -qxF "$line" "$KOUT/.config"; then
-            echo "NOT APPLIED: $line"; missing=1
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if [[ "$line" =~ ^CONFIG_ ]]; then
+            # Options we turn ON must be in .config exactly as written.
+            if ! grep -qxF "$line" "$KOUT/.config"; then
+                echo "NOT APPLIED: $line"; missing=1
+            fi
+        elif [[ "$line" =~ ^#\ (CONFIG_[A-Za-z0-9_]+)\ is\ not\ set$ ]]; then
+            # Options we turn OFF (CFI, SCS, VMAP_STACK) must have no value.
+            if grep -q "^${BASH_REMATCH[1]}=" "$KOUT/.config"; then
+                echo "STILL ON: ${BASH_REMATCH[1]}"; missing=1
+            fi
         fi
     done < "$WORK/nethunter.config"
     if [[ $missing -eq 0 ]]; then
-        echo "All nethunter.config options applied."
+        echo "All nethunter.config options applied (on and off)."
     else
         return 1
     fi
