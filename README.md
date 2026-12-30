@@ -1,4 +1,5 @@
 # NetHunter kernel for the Xiaomi Mi 9T Pro / Redmi K20 Pro (`raphael`)
+**Write-up:** https://dotslashtag.online/notes/nethunter-mi9tpro.html
 
 A build kit for a **Kali NetHunter kernel** for the Xiaomi Mi 9T Pro / Redmi K20 Pro
 (codename `raphael` / `raphaelin`, Snapdragon 855), based on the LineageOS kernel.
