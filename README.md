@@ -85,7 +85,7 @@ Then flash: install the **modules zip** in Magisk, sideload the **kernel zip** i
 Recovery, reboot, and verify you're on the new kernel:
 
 ```bash
-adb shell su -c "zcat /proc/config.gz | grep -E 'CFI_CLANG|VMAP_STACK'"
+adb shell su -c "zcat /proc/config.gz | grep -E '# CONFIG_(CFI_CLANG|SHADOW_CALL_STACK|VMAP_STACK) is not set'"
 # both must read: # CONFIG_... is not set
 ```
 

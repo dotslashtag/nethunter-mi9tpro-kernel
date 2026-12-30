@@ -73,7 +73,7 @@ fastboot flash boot boot-nh-test.img   # permanent
 ## 5. Verify the running kernel
 
 ```powershell
-adb shell su -c "zcat /proc/config.gz | grep -E 'CFI_CLANG|SHADOW_CALL_STACK|VMAP_STACK'"
+adb shell su -c "zcat /proc/config.gz | grep -E '# CONFIG_(CFI_CLANG|SHADOW_CALL_STACK|VMAP_STACK) is not set'"
 # all three must read: # CONFIG_... is not set
 adb shell su -c "lsmod | grep rmnet; dmesg | grep -i rejected"
 # rmnet present (or lazy-loaded) and NO "key was rejected" = modules match the kernel

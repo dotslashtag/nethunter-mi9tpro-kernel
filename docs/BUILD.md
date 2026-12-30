@@ -32,7 +32,7 @@ chmod +x build-nh-kernel.sh
 # Merge config: stock LineageOS raphael chain + nethunter.config (last, so it wins)
 ./build-nh-kernel.sh config
 # Sanity-check the three disables took:
-grep -E 'CFI_CLANG|SHADOW_CALL_STACK|VMAP_STACK' kernel/out/.config
+grep -E '# CONFIG_(CFI_CLANG|SHADOW_CALL_STACK|VMAP_STACK) is not set' kernel/out/.config
 #   all three must read "# CONFIG_... is not set"; CONFIG_LTO_CLANG stays =y
 
 # The long step (~40 min on 2 cores). Run under tmux so an SSH drop can't kill it.
