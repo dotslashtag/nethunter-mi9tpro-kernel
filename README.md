@@ -17,18 +17,21 @@ plus USB HID, USB gadget, and USB Bluetooth.
 
 ## The one thing that matters: three kernel options must be OFF
 
-The out-of-tree Realtek USB WiFi drivers panic the phone (hard reboot) on this ARM64
-kernel unless **three hardening features are disabled**. They're disabled in
-[`nethunter.config`](nethunter.config), each with a comment explaining why:
+With the stock settings, the out-of-tree Realtek USB WiFi drivers hard-reboot the phone as
+soon as they transmit. They only work with **three hardening features** turned off in
+[`nethunter.config`](nethunter.config):
 
-| Option | Why it must be off |
-|---|---|
-| `CONFIG_CFI_CLANG` | Control Flow Integrity rejects the drivers' cfg80211 indirect calls → panic on any driver op. |
-| `CONFIG_SHADOW_CALL_STACK` | x18 shadow return stack; the drivers don't honour it. |
-| `CONFIG_VMAP_STACK` | **The key one.** The drivers DMA from the kernel stack; with a vmapped stack that corrupts memory → reboot on monitor-set / injection. Fine on x86, fatal on ARM64. |
+| Option | What it normally protects against | What I saw |
+|---|---|---|
+| `CONFIG_CFI_CLANG` | Attackers redirecting the kernel's function calls | Rebooted with only this one on |
+| `CONFIG_SHADOW_CALL_STACK` | Attackers overwriting return addresses | Rebooted with only this one on |
+| `CONFIG_VMAP_STACK` | Kernel stack overflows going unnoticed | Rebooted with only this one on. Turned off last, and injection started working |
+
+I tested each one on its own, and leaving any of them on reboots the phone. Why they cause it
+isn't proven, because the phone leaves no crash log.
 
 `LTO_CLANG` stays **on**. This was found by elimination (the drivers inject fine on an
-x86 Kali VM — same driver code — so the cause was arch/kernel-side, not the drivers).
+x86 Kali VM with the same driver code, so something about this phone's kernel triggers it).
 Full story: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#the-injection-panic).
 
 > **Security trade-off:** these are kernel exploit-mitigation / robustness features.
@@ -86,7 +89,7 @@ Recovery, reboot, and verify you're on the new kernel:
 
 ```bash
 adb shell su -c "zcat /proc/config.gz | grep -E '# CONFIG_(CFI_CLANG|SHADOW_CALL_STACK|VMAP_STACK) is not set'"
-# both must read: # CONFIG_... is not set
+# all three must read: # CONFIG_... is not set
 ```
 
 Full steps, with the verification gates that save you hours: [docs/INSTALL.md](docs/INSTALL.md).
@@ -109,7 +112,7 @@ docs/
 ```
 
 Sources are cloned at build time (not vendored): the LineageOS `raphael` kernel and the
-aircrack-ng Realtek drivers. Pinned repos/branches are in `build-nh-kernel.sh`.
+aircrack-ng Realtek drivers, each at an exact commit set at the top of `build-nh-kernel.sh`.
 
 ---
 
